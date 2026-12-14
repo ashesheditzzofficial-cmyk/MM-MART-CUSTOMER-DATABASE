@@ -2,7 +2,7 @@ name: Deploy MM Mart to GitHub Pages
 
 on:
   push:
-    branches: ['main']
+    branches: ['main', 'master']
   workflow_dispatch:
 
 permissions:
@@ -29,7 +29,19 @@ jobs:
       - name: Install dependencies
         run: npm install
 
+      - name: Compute GitHub Pages base path
+        id: pages_base
+        run: |
+          REPO_NAME="${GITHUB_REPOSITORY#*/}"
+          if [[ "$REPO_NAME" == *.github.io ]]; then
+            echo "base=/" >> "$GITHUB_OUTPUT"
+          else
+            echo "base=/${REPO_NAME}/" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build production bundle
+        env:
+          GITHUB_PAGES_BASE: ${{ steps.pages_base.outputs.base }}
         run: npm run build
 
       - name: Upload Pages artifact

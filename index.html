@@ -15,6 +15,26 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      window.addEventListener(
+        'error',
+        function (e) {
+          var target = e.target;
+          if (target && target.tagName === 'SCRIPT' && target.src && target.src.indexOf('/src/main.tsx') !== -1) {
+            var root = document.getElementById('root');
+            if (root && !root.hasChildNodes()) {
+              root.innerHTML =
+                '<div style="font-family:system-ui,sans-serif;max-width:560px;margin:64px auto;padding:28px;border:1px solid #d4dfd8;border-radius:12px;background:#fff;color:#0f1f17">' +
+                '<h1 style="margin:0 0 8px;font-size:20px;color:#14532d">MM Mart Customer Management System</h1>' +
+                '<p style="margin:0 0 12px;font-size:14px;line-height:1.5;color:#475a50">GitHub Pages is currently serving the unbuilt source branch instead of the compiled <strong>dist</strong> bundle.</p>' +
+                '<p style="margin:0;font-size:14px;line-height:1.5;color:#475a50">To display the home page, open your GitHub repository <strong>Settings → Pages → Build and deployment → Source</strong> and select <strong>GitHub Actions</strong> (or build with <code>npm run build</code> and deploy the <code>dist</code> folder).</p>' +
+                '</div>';
+            }
+          }
+        },
+        true
+      );
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

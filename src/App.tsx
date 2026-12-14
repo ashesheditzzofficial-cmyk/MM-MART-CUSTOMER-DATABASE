@@ -25,7 +25,7 @@ import { LoginScreen } from './components/LoginScreen';
 import { MMMartLogo } from './components/MMMartLogo';
 import { RecentlyAddedSection } from './components/RecentlyAddedSection';
 import { Toast, type ToastMessage } from './components/Toast';
-import { auth } from './lib/firebase';
+import { auth, firebaseInitError } from './lib/firebase';
 import { normalizePhoneNumber } from './lib/validation';
 import {
   createCustomer,
@@ -85,29 +85,57 @@ function DashboardApp() {
     }, 4500);
   };
 
-  // 1. Auth Readiness Gate
+  // 1. Auth Readiness Gate (with error & timeout safety so page never hangs blank)
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
-      setUser(nextUser);
+    if (firebaseInitError || !auth) {
       setAuthReady(true);
+      setAdminStatus({ checking: false, isAdmin: false, isMasterAdmin: false });
+      setCustomersLoading(false);
+      return;
+    }
 
-      if (!nextUser) {
+    const fallbackTimer = window.setTimeout(() => {
+      setAuthReady(true);
+    }, 3000);
+
+    const unsubscribe = onAuthStateChanged(
+      auth,
+      async (nextUser) => {
+        window.clearTimeout(fallbackTimer);
+        setUser(nextUser);
+        setAuthReady(true);
+
+        if (!nextUser) {
+          setAdminStatus({ checking: false, isAdmin: false, isMasterAdmin: false });
+          setCustomers([]);
+          setCustomersLoading(false);
+          return;
+        }
+
+        setAdminStatus({ checking: true, isAdmin: false, isMasterAdmin: false });
+        try {
+          const access = await verifyAdminAccess(nextUser);
+          setAdminStatus({
+            checking: false,
+            isAdmin: access.isAdmin,
+            isMasterAdmin: access.isMasterAdmin,
+          });
+        } catch {
+          setAdminStatus({ checking: false, isAdmin: false, isMasterAdmin: false });
+        }
+      },
+      () => {
+        window.clearTimeout(fallbackTimer);
+        setAuthReady(true);
         setAdminStatus({ checking: false, isAdmin: false, isMasterAdmin: false });
-        setCustomers([]);
         setCustomersLoading(false);
-        return;
-      }
+      },
+    );
 
-      setAdminStatus({ checking: true, isAdmin: false, isMasterAdmin: false });
-      const access = await verifyAdminAccess(nextUser);
-      setAdminStatus({
-        checking: false,
-        isAdmin: access.isAdmin,
-        isMasterAdmin: access.isMasterAdmin,
-      });
-    });
-
-    return unsubscribe;
+    return () => {
+      window.clearTimeout(fallbackTimer);
+      unsubscribe();
+    };
   }, []);
 
   // 2. Live Firestore Subscription (gated strictly on verified admin auth)
@@ -226,7 +254,7 @@ function DashboardApp() {
     }
   };
 
-  const handleExport = (scope: ExportScope) => {
+  const handleExport = async (scope: ExportScope) => {
     try {
       let dataset: CustomerRecord[] = customers;
       let slug = 'all';
@@ -242,7 +270,7 @@ function DashboardApp() {
         slug = hasActiveFilters ? 'filtered_results' : 'directory_view';
       }
 
-      const result = exportCustomersToExcel(dataset, slug);
+      const result = await exportCustomersToExcel(dataset, slug);
       showToast(
         'success',
         `Downloaded ${result.filename} (${result.count} ${result.count === 1 ? 'record' : 'records'}).`,
@@ -258,13 +286,27 @@ function DashboardApp() {
     setAgeFilter('all');
   };
 
+  if (firebaseInitError) {
+    return (
+      <div className="min-h-screen bg-[#F8FAF9] flex items-center justify-center p-6">
+        <div className="max-w-lg w-full bg-white border border-[#DCE5DF] rounded-xl p-8 space-y-3">
+          <MMMartLogo />
+          <h1 className="font-display text-lg font-bold text-[#0F1F17]">
+            Firebase Configuration Required
+          </h1>
+          <p className="text-sm text-[#475A50] leading-relaxed">{firebaseInitError}</p>
+        </div>
+      </div>
+    );
+  }
+
   // Loading Gate
   if (!authReady || (user && adminStatus.checking)) {
     return (
       <div className="min-h-screen bg-[#F8FAF9] flex items-center justify-center p-6">
         <div className="text-center space-y-3">
           <MMMartLogo compact />
-          <p className="text-sm text-[#475A50]">Verifying administrator session...</p>
+          <p className="text-sm text-[#475A50]">Loading MM Mart Customer Portal...</p>
         </div>
       </div>
     );

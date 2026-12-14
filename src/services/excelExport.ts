@@ -1,4 +1,3 @@
-import * as XLSX from 'xlsx';
 import { formatAgeCategoryLabel } from '../lib/validation';
 import { CustomerRecord } from '../types/customer';
 
@@ -13,13 +12,15 @@ function formatExcelDate(date: Date | null): string {
   }).format(date);
 }
 
-export function exportCustomersToExcel(
+export async function exportCustomersToExcel(
   customers: CustomerRecord[],
   scopeSlug: string,
-): { filename: string; count: number } {
+): Promise<{ filename: string; count: number }> {
   if (customers.length === 0) {
     throw new Error('No customer records match the selected export filter.');
   }
+
+  const XLSX = await import('xlsx');
 
   const rows = customers.map((customer, index) => ({
     'S.No': index + 1,
