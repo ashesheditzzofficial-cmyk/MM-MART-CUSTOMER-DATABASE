@@ -19,6 +19,10 @@ export function LoginScreen() {
         setError('Sign-in window was closed before completing login. Please try again.');
       } else if (code === 'auth/popup-blocked') {
         setError('Pop-up was blocked by your browser. Please allow pop-ups for this site and try again.');
+      } else if (code === 'auth/unauthorized-domain') {
+        setError(
+          `This domain (${window.location.hostname}) is not authorized in Firebase Authentication. Add it under Firebase Console → Authentication → Settings → Authorized domains.`,
+        );
       } else {
         setError('Unable to sign in with Google right now. Please try again.');
       }
