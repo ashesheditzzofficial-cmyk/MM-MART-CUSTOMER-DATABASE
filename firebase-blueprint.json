@@ -1,0 +1,163 @@
+{
+  "entities": {
+    "Customer": {
+      "title": "Customer",
+      "description": "A registered customer record managed exclusively by authorized MM Mart administrators.",
+      "type": "object",
+      "properties": {
+        "fullName": {
+          "type": "string",
+          "description": "Full legal or preferred name of the customer.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "contactNumber": {
+          "type": "string",
+          "description": "Formatted customer mobile or contact number.",
+          "minLength": 7,
+          "maxLength": 20,
+          "pattern": "^[0-9+\\-\\s()]{7,20}$"
+        },
+        "normalizedPhone": {
+          "type": "string",
+          "description": "Digits-only canonical phone number used for duplicate prevention.",
+          "minLength": 7,
+          "maxLength": 15,
+          "pattern": "^[0-9]{7,15}$"
+        },
+        "address": {
+          "type": "string",
+          "description": "Complete residential or delivery address of the customer.",
+          "minLength": 5,
+          "maxLength": 400
+        },
+        "ageCategory": {
+          "type": "string",
+          "description": "Customer age bracket classification.",
+          "enum": ["above_18", "below_18"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the customer was registered."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the customer record was last updated."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "Firebase UID of the administrator who registered the customer.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Firebase UID of the administrator who last updated the customer.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": [
+        "fullName",
+        "contactNumber",
+        "normalizedPhone",
+        "address",
+        "ageCategory",
+        "createdAt",
+        "updatedAt",
+        "createdBy",
+        "updatedBy"
+      ]
+    },
+    "PhoneIndex": {
+      "title": "PhoneIndex",
+      "description": "Unique index keyed by normalized phone digits to enforce atomic duplicate prevention.",
+      "type": "object",
+      "properties": {
+        "customerId": {
+          "type": "string",
+          "description": "Document ID of the owning customer record.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when this index entry was created."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "Firebase UID of the administrator who created the index entry.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["customerId", "createdAt", "createdBy"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized shop administrator profile keyed by Firebase UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the authorized administrator.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Name of the authorized shop administrator.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Email address of the authorized administrator.",
+          "minLength": 5,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "description": "Assigned role.",
+          "enum": ["admin"]
+        },
+        "addedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        },
+        "addedBy": {
+          "type": "string",
+          "description": "Firebase UID of the master administrator who granted access.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["uid", "displayName", "email", "role", "addedAt", "addedBy"]
+    }
+  },
+  "firestore": {
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Stores permanent MM Mart customer records accessible exclusively to authorized administrators."
+    },
+    "/phone_index/{normalizedPhone}": {
+      "schema": { "$ref": "#/entities/PhoneIndex" },
+      "description": "Unique lock documents keyed by normalized phone number to prevent duplicate customer registrations."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Stores authorized shop administrator accounts managed by the master administrator."
+    }
+  }
+}

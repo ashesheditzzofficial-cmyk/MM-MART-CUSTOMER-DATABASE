@@ -1,0 +1,221 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Global Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isMasterAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'ashesheditzzofficial@gmail.com';
+    }
+
+    function isAdmin() {
+      return isMasterAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // 3. Entity Validation Blueprints (Anti-Update-Gap)
+    function isValidCustomer(data) {
+      return data.keys().hasAll([
+          'fullName',
+          'contactNumber',
+          'normalizedPhone',
+          'address',
+          'ageCategory',
+          'createdAt',
+          'updatedAt',
+          'createdBy',
+          'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'fullName',
+          'contactNumber',
+          'normalizedPhone',
+          'address',
+          'ageCategory',
+          'createdAt',
+          'updatedAt',
+          'createdBy',
+          'updatedBy'
+        ])
+        && data.fullName is string
+        && data.fullName.size() >= 2
+        && data.fullName.size() <= 100
+        && data.contactNumber is string
+        && data.contactNumber.size() >= 7
+        && data.contactNumber.size() <= 20
+        && data.contactNumber.matches('^[0-9+\\-\\s()]{7,20}$')
+        && data.normalizedPhone is string
+        && data.normalizedPhone.size() >= 7
+        && data.normalizedPhone.size() <= 15
+        && data.normalizedPhone.matches('^[0-9]{7,15}$')
+        && data.address is string
+        && data.address.size() >= 5
+        && data.address.size() <= 400
+        && data.ageCategory is string
+        && data.ageCategory in ['above_18', 'below_18']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.createdBy)
+        && isValidId(data.updatedBy)
+        && data.updatedBy == request.auth.uid;
+    }
+
+    function isValidPhoneIndex(data) {
+      return data.keys().hasAll(['customerId', 'createdAt', 'createdBy'])
+        && data.keys().hasOnly(['customerId', 'createdAt', 'createdBy'])
+        && isValidId(data.customerId)
+        && data.createdAt is timestamp
+        && isValidId(data.createdBy)
+        && data.createdBy == request.auth.uid;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'addedAt', 'addedBy'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'addedAt', 'addedBy'])
+        && isValidId(data.uid)
+        && data.displayName is string
+        && data.displayName.size() >= 2
+        && data.displayName.size() <= 80
+        && data.email is string
+        && data.email.size() >= 5
+        && data.email.size() <= 120
+        && data.role is string
+        && data.role == 'admin'
+        && data.addedAt is timestamp
+        && isValidId(data.addedBy)
+        && data.addedBy == request.auth.uid;
+    }
+
+    // 4. Collection Rules
+    match /customers/{customerId} {
+      allow get: if isValidId(customerId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(customerId)
+        && isValidCustomer(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && !exists(/databases/$(database)/documents/phone_index/$(incoming().normalizedPhone))
+        && existsAfter(/databases/$(database)/documents/phone_index/$(incoming().normalizedPhone))
+        && getAfter(/databases/$(database)/documents/phone_index/$(incoming().normalizedPhone)).data.customerId == customerId;
+
+      allow update: if isVerifiedUser()
+        && isValidId(customerId)
+        && isValidCustomer(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && (
+          // Action: Update customer details without changing normalizedPhone
+          (
+            incoming().normalizedPhone == existing().normalizedPhone
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName',
+              'contactNumber',
+              'address',
+              'ageCategory',
+              'updatedAt',
+              'updatedBy'
+            ])
+          )
+          ||
+          // Action: Update customer details including phone number (atomic phone_index swap)
+          (
+            incoming().normalizedPhone != existing().normalizedPhone
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName',
+              'contactNumber',
+              'normalizedPhone',
+              'address',
+              'ageCategory',
+              'updatedAt',
+              'updatedBy'
+            ])
+            && !existsAfter(/databases/$(database)/documents/phone_index/$(existing().normalizedPhone))
+            && existsAfter(/databases/$(database)/documents/phone_index/$(incoming().normalizedPhone))
+            && getAfter(/databases/$(database)/documents/phone_index/$(incoming().normalizedPhone)).data.customerId == customerId
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(customerId)
+        && isAdmin()
+        && !existsAfter(/databases/$(database)/documents/phone_index/$(existing().normalizedPhone));
+    }
+
+    match /phone_index/{normalizedPhone} {
+      allow get: if isValidId(normalizedPhone) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(normalizedPhone)
+        && normalizedPhone.matches('^[0-9]{7,15}$')
+        && isValidPhoneIndex(incoming())
+        && incoming().createdAt == request.time
+        && isAdmin()
+        && existsAfter(/databases/$(database)/documents/customers/$(incoming().customerId))
+        && getAfter(/databases/$(database)/documents/customers/$(incoming().customerId)).data.normalizedPhone == normalizedPhone;
+
+      allow update: if false;
+
+      allow delete: if isVerifiedUser()
+        && isValidId(normalizedPhone)
+        && isAdmin()
+        && (
+          !existsAfter(/databases/$(database)/documents/customers/$(existing().customerId))
+          || getAfter(/databases/$(database)/documents/customers/$(existing().customerId)).data.normalizedPhone != normalizedPhone
+        );
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isMasterAdmin() || (isVerifiedUser() && request.auth.uid == adminUid));
+      allow list: if isMasterAdmin();
+
+      allow create: if isMasterAdmin()
+        && isValidId(adminUid)
+        && isValidAdminRecord(incoming())
+        && incoming().uid == adminUid
+        && incoming().addedAt == request.time;
+
+      allow update: if isMasterAdmin()
+        && isValidId(adminUid)
+        && isValidAdminRecord(incoming())
+        && incoming().uid == existing().uid
+        && incoming().addedAt == existing().addedAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'addedBy']);
+
+      allow delete: if isMasterAdmin()
+        && isValidId(adminUid);
+    }
+  }
+}

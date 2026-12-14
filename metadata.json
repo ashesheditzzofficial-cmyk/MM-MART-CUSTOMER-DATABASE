@@ -1,0 +1,6 @@
+{
+  "name": "MM Mart Customer Management System",
+  "description": "Internal administrator dashboard for MM Mart to securely register, manage, search, filter, and export customer records to Excel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
